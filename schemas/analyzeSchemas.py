@@ -54,6 +54,10 @@ class ScreenRoiResponse(BaseModel):
     germinoma: ClassificationResult | None = None
     overlay_png_base64: str | None = None
     overlay_summary: str | None = None
+    weak_findings: list[FindingItem] = Field(
+        default_factory=list,
+        description="기준값은 넘었지만 약해서 그림에 칠하지 않은 소견(흉부). 뇌는 비어 있다",
+    )
     source: str = "screen_capture"
     disclaimer: str
     latency_ms: int

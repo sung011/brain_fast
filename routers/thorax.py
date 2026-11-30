@@ -183,14 +183,39 @@ async def analyze_screen_roi(
 
     h, w = img_uint8.shape[:2]
     service = thorax.detector_service
+    # 흉부 X-ray 가 아니면 소견을 내지 않는다(고양이 사진에도 소견이 나오지 않게)
+    if service.looks_like_chest(img_uint8, min_lung=constants.CHEST_GATE_MIN_LUNG) is False:
+        raise HTTPException(status_code=422, detail=constants.NOT_CHEST_MESSAGE)
     classes = list(service.classes)
     detections = service.detect(img_uint8)
     probs = service.scores(detections)
     classification = _build_classification(probs, classes=classes, order=service.ranking(probs))
     stats = thorax.Preprocess.image_stats(img_uint8)
 
-    _, per_class = thorax.Localization.locate_abnormality(detections, img_uint8)
-    overlay_summary = thorax.Localization.summarize_targets(per_class, classes=classes)
+    # 뚜렷한 소견만 칠한다(1순위 + 기준값의 PAINT_MORE_RATIO 배 이상인 것, 최대 PAINT_MAX 개). 나머지는 글로만 알린다
+    paint = {
+        classes[i]
+        for i in service.paint_order(probs, more_ratio=constants.PAINT_MORE_RATIO, limit=constants.PAINT_MAX)
+    }
+    thresholds = service.thresholds()
+    weak = [
+        FindingItem(label=classes[i], label_ko=constants.class_ko(classes[i]), score=float(probs[i]))
+        for i in service.ranking(probs)
+        if probs[i] > 0 and probs[i] >= thresholds[i] and classes[i] not in paint
+    ]
+    _, per_class = thorax.Localization.locate_abnormality(
+        [d for d in detections if d.finding in paint], img_uint8
+    )
+    # 참고 소견(폐음영)은 색을 칠하지 않고 테두리와 "(참고)"만 붙인다
+    reference = constants.REFERENCE_FINDINGS
+    for name, info in per_class.items():
+        if name in reference:
+            info["outline_only"] = True
+            info["reference"] = True
+    overlay_summary = thorax.Localization.summarize_targets(per_class, classes=classes, reference=reference)
+    weak_note = thorax.Localization.summarize_weak([(f.label, f.score) for f in weak], reference=reference)
+    if weak_note:
+        overlay_summary = f"{overlay_summary}; {weak_note}" if paint else weak_note
     overlay_b64 = None
     if include_overlay:
         overlay = thorax.Localization.build_overlay_image(img_uint8, per_class)
@@ -204,6 +229,7 @@ async def analyze_screen_roi(
         classification=classification,
         overlay_png_base64=overlay_b64,
         overlay_summary=overlay_summary,
+        weak_findings=weak,
         source=modality if modality != "unknown" else "screen_capture",
         disclaimer=constants.DISCLAIMER,
         latency_ms=int((time.perf_counter() - t0) * 1000),

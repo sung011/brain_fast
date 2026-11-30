@@ -266,6 +266,41 @@ def _ratio_model(heart_w):
     return thorax.ensemble.CardiacRatioModel("heartlung", settings, _HeartLungPredictor(heart_w))
 
 
+
+class _EmptyPredictor:
+    """아무것도 못 찾는 가짜 윤곽 모델(흉부가 아닌 사진)."""
+
+    def predict(self, img, **kwargs):
+        return [type("Result", (), {"boxes": _Boxes([]), "masks": None})()]
+
+
+def test_not_chest_image_is_rejected(client, monkeypatch):
+    """윤곽 모델이 폐를 못 찾으면 흉부 X-ray 가 아니라고 보고 422 로 거절한다."""
+    service = thorax.ThoraxDetector()
+    ratio = _ratio_model(96)
+    ratio.predictor = _EmptyPredictor()
+    service.use_models(fake_models(opacity_rows=[((20, 20, 80, 80), 0.42, 0)]), ratio_model=ratio)
+    monkeypatch.setattr(thorax, "detector_service", service)
+    response = client.post("/api/v1/thorax/analyze/screen-roi",
+                           files={"image": ("roi.png", chest_png(), "image/png")})
+    assert response.status_code == 422
+    assert response.json()["detail"] == constants.NOT_CHEST_MESSAGE
+
+
+def test_chest_image_passes_gate(client, monkeypatch):
+    service = thorax.ThoraxDetector()
+    service.use_models(fake_models(opacity_rows=[((20, 20, 80, 80), 0.42, 0)]), ratio_model=_ratio_model(96))
+    monkeypatch.setattr(thorax, "detector_service", service)
+    assert service.looks_like_chest(np.zeros((SIZE, SIZE, 3), dtype=np.uint8), min_lung=0.5) is True
+    response = client.post("/api/v1/thorax/analyze/screen-roi",
+                           files={"image": ("roi.png", chest_png(), "image/png")})
+    assert response.status_code == 200
+
+
+def test_gate_is_skipped_without_outline_model(detector):
+    """윤곽 모델이 없으면 거르지 않는다(판단 못 함 = None)."""
+    assert detector.looks_like_chest(np.zeros((SIZE, SIZE, 3), dtype=np.uint8), min_lung=0.5) is None
+
 def test_ratio_model_measures_heart_over_chest_width():
     """심흉비 = 심장 폭 ÷ 양폐 바깥 끝 사이 폭. 점수는 두 값의 기준 백분위 평균."""
     model = _ratio_model(96)
@@ -382,7 +417,7 @@ def test_analyze_returns_same_format_as_brain(client, detector):
     assert body["germinoma"] is None
     assert body["overlay_png_base64"]
     # 화면 왼쪽 위 = 환자 우측 상부, 오른쪽 아래 = 환자 좌측 하부
-    assert body["overlay_summary"] == "폐음영: 상부-환자 우측 0.42; 흉막삼출: 하부-환자 좌측 0.31"
+    assert body["overlay_summary"] == "폐음영(참고): 상부-환자 우측 0.42; 흉막삼출: 하부-환자 좌측 0.31"
     assert body["disclaimer"] == constants.DISCLAIMER
 
 
@@ -394,6 +429,68 @@ def test_no_boxes_means_no_highlight(client, monkeypatch):
                        files={"image": ("roi.png", chest_png(), "image/png")}).json()
     assert body["overlay_summary"] == "강조된 이상 부위 없음"
     assert all(f["score"] == 0 for f in body["classification"]["findings"])
+
+
+def test_paint_order_keeps_only_clear_findings():
+    """1순위는 기준값 이상이면, 2순위부터는 기준값의 more_ratio 배 이상일 때만, 최대 limit 개 칠한다."""
+    service = thorax.ThoraxDetector()
+    service.use_models(fake_models())                        # 기준값: 폐음영 0.05, 흉막삼출 0.06
+    assert service.paint_order([0.40, 0.45], more_ratio=2.0, limit=2) == [0, 1]
+    assert service.paint_order([0.40, 0.45], more_ratio=2.0, limit=1) == [0]     # 폐음영 8배 > 흉막삼출 7.5배
+    assert service.paint_order([0.06, 0.0], more_ratio=2.0, limit=2) == [0]      # 1순위는 기준값만 넘으면 칠함
+    assert service.paint_order([0.40, 0.10], more_ratio=2.0, limit=2) == [0]     # 2순위 1.7배는 약해서 안 칠함
+    assert service.paint_order([0.04, 0.0], more_ratio=2.0, limit=2) == []       # 기준값 미만
+    assert service.paint_order([0.0, 0.0], more_ratio=2.0, limit=2) == []
+
+
+def test_weak_finding_is_text_only(client, monkeypatch):
+    """기준값을 막 넘은 약한 소견은 그림에 칠하지 않고 weak_findings·요약 글로만 알린다."""
+    service = thorax.ThoraxDetector()
+    service.use_models(fake_models(
+        opacity_rows=[((20, 20, 80, 80), 0.42, 0)],
+        effusion_rows=[((120, 130, 190, 190), 0.07, 0)],    # 기준값 0.06 의 1.17배
+    ))
+    monkeypatch.setattr(thorax, "detector_service", service)
+    body = client.post("/api/v1/thorax/analyze/screen-roi",
+                       files={"image": ("roi.png", chest_png(), "image/png")}).json()
+    assert body["overlay_summary"] == "폐음영(참고): 상부-환자 우측 0.42; 약하게 보임(칠하지 않음): 흉막삼출 0.07"
+    assert [(f["label_ko"], f["score"]) for f in body["weak_findings"]] == [("흉막삼출", pytest.approx(0.07))]
+    # 점수 목록은 그대로 다 준다(칠하기만 줄인다)
+    assert [f["label"] for f in body["classification"]["findings"]] == ["airspace_opacity", "pleural_effusion"]
+    assert body["disclaimer"] == constants.DISCLAIMER
+
+
+def test_paint_at_most_paint_max_findings(client, detector, monkeypatch):
+    monkeypatch.setattr(constants, "PAINT_MAX", 1)
+    body = client.post("/api/v1/thorax/analyze/screen-roi",
+                       files={"image": ("roi.png", chest_png(), "image/png")}).json()
+    assert body["overlay_summary"] == "폐음영(참고): 상부-환자 우측 0.42; 약하게 보임(칠하지 않음): 흉막삼출 0.31"
+    assert [f["label"] for f in body["weak_findings"]] == ["pleural_effusion"]
+
+
+def test_top_finding_is_painted_even_if_weak(client, monkeypatch):
+    """1순위는 기준값만 넘으면 칠한다(아무것도 안 칠하는 사진이 늘지 않게)."""
+    service = thorax.ThoraxDetector()
+    service.use_models(fake_models(opacity_rows=[((20, 20, 80, 80), 0.06, 0)]))
+    monkeypatch.setattr(thorax, "detector_service", service)
+    body = client.post("/api/v1/thorax/analyze/screen-roi",
+                       files={"image": ("roi.png", chest_png(), "image/png")}).json()
+    assert body["overlay_summary"] == "폐음영(참고): 상부-환자 우측 0.06"
+    assert body["weak_findings"] == []
+
+
+def test_reference_finding_is_outline_only(client, detector):
+    """참고 소견(폐음영)은 색을 칠하지 않고 테두리만, 다른 소견은 지금처럼 색칠한다."""
+    import base64
+    body = client.post("/api/v1/thorax/analyze/screen-roi",
+                       files={"image": ("roi.png", chest_png(), "image/png")}).json()
+    overlay = np.asarray(Image.open(io.BytesIO(base64.b64decode(body["overlay_png_base64"]))).convert("RGB")).astype(int)
+    r, g, b = overlay[50, 50]                     # 폐음영 박스 가운데: 칠하지 않아 회색 그대로
+    assert r == g == b
+    r, g, b = overlay[160, 155]                   # 흉막삼출 박스 가운데: 파란색으로 칠함
+    assert b > r
+    assert body["overlay_summary"].startswith("폐음영(참고): ")
+    assert "흉막삼출: " in body["overlay_summary"]
 
 
 def test_too_large_image_is_rejected(client, detector, monkeypatch):
