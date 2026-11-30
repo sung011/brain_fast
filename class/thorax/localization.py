@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from .constants import CLASS_COLORS, class_ko
+from .constants import CLASS_COLORS, REFERENCE_MARK, class_ko
 from .ensemble import Detection
 
 # 박스 옆에 붙이는 짧은 이름. 서버 글꼴에 한글이 없을 수 있어 영문으로 쓴다(채점 정답 박스는 라벨을 달지 않는다)
@@ -229,8 +229,8 @@ def build_overlay_image(img_uint8: np.ndarray, per_class: dict) -> np.ndarray:
             overlay[m, c] = overlay[m, c] * 0.65 + color[c] * 0.35
     width = max(2, round(min(img_uint8.shape[:2]) / 300))
     for name, info in per_class.items():
-        if (info.get("heat") or info.get("shape")) and not info.get("outline_only"):
-            # 겹쳐 칠하기·모양 모델은 네모 대신 칠한 영역의 윤곽선을 그린다
+        if info.get("heat") or info.get("shape"):
+            # 겹쳐 칠하기·모양 모델은 네모 대신 칠한 영역의 윤곽선을 그린다(outline_only 여도 윤곽선은 그린다)
             color = CLASS_COLORS.get(name, (1.0, 0.0, 0.0))
             m = info["mask"].astype(np.uint8)
             edge = (m - cv2.erode(m, np.ones((3, 3), np.uint8), iterations=width)).astype(bool)
@@ -241,6 +241,8 @@ def build_overlay_image(img_uint8: np.ndarray, per_class: dict) -> np.ndarray:
     for name, info in per_class.items():
         rgb = tuple(int(v * 255) for v in CLASS_COLORS.get(name, (1.0, 0.0, 0.0)))
         label = BOX_LABELS.get(name)
+        if label and info.get("reference"):
+            label = f"{label} (ref)"    # 참고 소견. 그림 글꼴에 한글이 없을 수 있어 영문으로 적는다
         for (x1, y1, x2, y2), conf in info["boxes"]:
             if not (info.get("heat") or info.get("shape")):
                 draw.rectangle([x1, y1, x2 - 1, y2 - 1], outline=rgb, width=width)
@@ -260,7 +262,7 @@ def overlay_to_base64(overlay: np.ndarray) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def summarize_targets(per_class: dict, *, classes: list[str]) -> str:
+def summarize_targets(per_class: dict, *, classes: list[str], reference: set | frozenset = frozenset()) -> str:
     """
     UI용 한 줄 요약 (예: '흉막삼출: 하부-환자 우측 0.28, 중부-환자 좌측 0.08').
 
@@ -284,7 +286,8 @@ def summarize_targets(per_class: dict, *, classes: list[str]) -> str:
             parts.append(f"{place} {confs[0]:.2f}{count}")
         if len(places) > SUMMARY_MAX_PLACES:
             parts.append(f"외 {len(places) - SUMMARY_MAX_PLACES}곳")
-        bits.append(f"{class_ko(name)}: " + ", ".join(parts))
+        mark = REFERENCE_MARK if name in reference else ""   # 참고 소견은 이름 뒤에 "(참고)"
+        bits.append(f"{class_ko(name)}{mark}: " + ", ".join(parts))
     return "; ".join(bits) if bits else "강조된 이상 부위 없음"
 
 
@@ -303,6 +306,15 @@ def describe_box(x: float, y: float, width: float, height: float) -> str:
     return _place(y + height / 2, x + width / 2, 1, 1)
 
 
+def summarize_weak(weak: list[tuple[str, float]], *, reference: set | frozenset = frozenset()) -> str:
+    """칠하지 않은 약한 소견 한 줄(예: '약하게 보임(칠하지 않음): 흉막삼출 0.17'). 없으면 빈 문자열."""
+    if not weak:
+        return ""
+    return "약하게 보임(칠하지 않음): " + ", ".join(
+        f"{class_ko(name)}{REFERENCE_MARK if name in reference else ''} {score:.2f}" for name, score in weak
+    )
+
+
 class Localization:
     """박스 기반 이상 부위 표시 클래스."""
 
@@ -311,4 +323,6 @@ class Localization:
     build_overlay_image = staticmethod(build_overlay_image)
     overlay_to_base64 = staticmethod(overlay_to_base64)
     summarize_targets = staticmethod(summarize_targets)
+    summarize_weak = staticmethod(summarize_weak)
     describe_box = staticmethod(describe_box)
+

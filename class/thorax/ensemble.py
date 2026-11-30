@@ -144,6 +144,16 @@ class CardiacRatioModel:
             return None, heart
         return (max(hx) - min(hx)) / thorax, heart
 
+    def lung_confidence(self, img_uint8: np.ndarray) -> float:
+        """폐(왼쪽·오른쪽 중 큰 쪽)를 찾은 신뢰도 0~1. 흉부 X-ray 가 아닌 사진을 거를 때 쓴다."""
+        result = self.predictor.predict(img_uint8, imgsz=self.image_size, conf=min(self.confidence, 0.05), verbose=False)[0]
+        boxes = result.boxes
+        if boxes is None or len(boxes) == 0:
+            return 0.0
+        lungs = {self.part.get("left_lung", 1), self.part.get("right_lung", 2)}
+        return max((float(c) for c, k in zip(boxes.conf.cpu().tolist(), boxes.cls.cpu().tolist()) if int(k) in lungs),
+                   default=0.0)
+
     def score(self, detector_score: float, ctr: float | None) -> float:
         """두 점수를 기준 분포의 백분위로 바꿔 평균낸다(0~1)."""
         ctr = self.ctr_fill if ctr is None else ctr
@@ -242,6 +252,15 @@ class ThoraxDetector:
         self.ready = True
         self.error = None
 
+    def looks_like_chest(self, img_uint8: np.ndarray, *, min_lung: float) -> bool | None:
+        """
+        흉부 X-ray 로 보이면 True, 아니면 False. 심장·폐 윤곽 모델이 없으면 판단하지 않고 None.
+        폐를 하나라도 min_lung 이상으로 찾으면 흉부로 본다(화면 공유는 사진 일부만 올 수 있어서).
+        """
+        if self.ratio_model is None:
+            return None
+        return self.ratio_model.lung_confidence(img_uint8) >= min_lung
+
     def detect(self, img_uint8: np.ndarray) -> list[Detection]:
         if not self.ready:
             raise RuntimeError(self.error or "흉부 모델이 로드되지 않았습니다.")
@@ -290,6 +309,17 @@ class ThoraxDetector:
         probs = np.asarray(probs, dtype=np.float32)
         strength = probs / np.maximum(self.thresholds(), 1e-6)
         return sorted(range(len(probs)), key=lambda i: (float(strength[i]), float(probs[i])), reverse=True)
+
+    def paint_order(self, probs: np.ndarray, *, more_ratio: float, limit: int) -> list[int]:
+        """
+        화면 공유 분석에서 칠할 소견 번호(강한 순).
+        1순위는 기준값 이상이면 칠하고, 2순위부터는 기준값의 more_ratio 배 이상일 때만, 최대 limit 개.
+        기준값을 막 넘은 소견까지 다 칠하면 한 사진에 여러 소견이 겹쳐 떠서 헛표시를 믿게 된다.
+        """
+        probs = np.asarray(probs, dtype=np.float32)
+        strength = probs / np.maximum(self.thresholds(), 1e-6)
+        lit = [i for i in self.ranking(probs) if probs[i] > 0 and strength[i] >= 1.0]
+        return (lit[:1] + [i for i in lit[1:] if strength[i] >= more_ratio])[:limit]
 
     def scores(self, detections: list[Detection]) -> np.ndarray:
         """classes 순서의 소견별 점수(그 소견 박스의 최고 신뢰도, 없으면 0)."""
