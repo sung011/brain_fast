@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>흉부 모델 카드</title>
+  <style>
+    :root { color-scheme: light; }
+    body { margin: 0; font-family: "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; line-height: 1.65; color: #1b2430; background: #f4f7fa; }
+    main { max-width: 52rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+    h1 { font-size: 1.7rem; line-height: 1.3; margin-bottom: 0.5rem; }
+    h2 { font-size: 1.2rem; margin: 2rem 0 0.6rem; }
+    p, li { margin: 0.35rem 0; }
+    a { color: #1a6b73; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; background: #e8eef4; padding: 0.05rem 0.3rem; border-radius: 4px; }
+    ul { padding-left: 1.25rem; }
+    .note { background: #fff8e8; border: 1px solid #ead7a2; border-radius: 10px; padding: 1rem 1.1rem; margin: 0.8rem 0; }
+    .wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; background: #fff; font-size: 0.93rem; margin: 0.6rem 0; }
+    th, td { border: 1px solid #d5dee8; padding: 0.4rem 0.55rem; text-align: left; vertical-align: top; }
+    th { background: #e8eef4; }
+    td.num { text-align: right; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <main>
+    <p><a href="index.html">학습 문서 목록</a> · <a href="thorax.html">흉부 X-ray 분석 설명</a></p>
+    <h1>흉부 모델 카드</h1>
+    <p>메디스캔노트 흉부 X-ray 분석에 지금 쓰는 모델 5개를 한 장으로 정리했습니다. 무엇에 쓰는지, 무엇으로 배웠는지, 학습에 쓰지 않은 사진에서 얼마나 맞히는지, 어디서 틀리는지를 적습니다. 기준: 2026-11-30, <code>.env</code>의 <code>THORAX_PACKAGES</code>.</p>
+    <div class="note">
+      <p><strong>학습용 보조입니다. 진단이 아닙니다.</strong> 결과는 틀릴 수 있고, 최종 판단은 의사에게 있습니다. 숫자는 연구 비교용이며 실제 병원 성능을 보장하지 않습니다.</p>
+    </div>
+
+    <h2>1. 쓰는 곳과 쓰면 안 되는 곳</h2>
+    <ul>
+      <li><strong>쓰는 곳</strong>: 의대생·영상의학과 수련의가 흉부 X-ray 정면 사진을 보며 소견 위치를 익힐 때 참고로 보는 화면(화면 공유 분석), 학습 문제의 ROI 채점 보조.</li>
+      <li><strong>쓰면 안 되는 곳</strong>: 환자 진료·판독, 선별 검사, 응급 분류. 옆으로 찍은 사진, 소아, CT·MRI, 흉부가 아닌 사진.</li>
+      <li><strong>소견 4개만 봅니다</strong>: 폐음영, 흉막삼출, 기흉, 심비대. 그 밖의 병(결절, 골절 등)은 보지 않으므로 "아무것도 안 나옴"이 정상이라는 뜻이 아닙니다.</li>
+    </ul>
+
+    <h2>2. 모델</h2>
+    <div class="wrap"><table>
+      <tr><th>소견</th><th>패키지</th><th>방식</th><th>학습 자료</th><th>기준값</th></tr>
+      <tr><td>폐음영 <strong>(참고)</strong></td><td><code>mediscan_opacity_detector_v4</code></td><td>YOLO11m 박스, 768</td><td>RSNA Pneumonia, SIIM-FISABIO-RSNA COVID-19, VinDr-CXR, ChestX-Det(경화)</td><td class="num">0.1312</td></tr>
+      <tr><td>흉막삼출</td><td><code>mediscan_effusion_detector_v3</code></td><td>YOLO11m 박스, 1024</td><td>VinDr-CXR, PadChest-GR 학습분, ChestX-Det, Pulmonary Edema Features</td><td class="num">0.1587</td></tr>
+      <tr><td>기흉</td><td><code>mediscan_pneumothorax_segmenter_v1</code></td><td>YOLO11m-seg 모양, 1024</td><td>SIIM-ACR Pneumothorax 마스크, ChestX-Det 모양</td><td class="num">0.1561</td></tr>
+      <tr><td>심비대</td><td><code>mediscan_cardiomegaly_detector_v1</code> + <code>mediscan_heartlung_segmenter_v1</code></td><td>YOLO11m 박스 점수와 심흉비(심장 폭 ÷ 가슴 폭)를 합침</td><td>VinDr-CXR, CheXmask(심장·폐 윤곽)</td><td class="num">0.6968 (합친 점수)</td></tr>
+    </table></div>
+    <p>모두 Ultralytics YOLO11 COCO 가중치에서 시작해 흉부 X-ray로 다시 학습했습니다. 가중치는 Hugging Face 저장소에서 받고, 저장소에 넣지 않습니다.</p>
+    <p><strong>기준값은 되도록 시험 사진이 아닌 검증 사진으로 정했습니다</strong>(폐음영 ChestX-Det 학습용 검증, 흉막삼출 VinDr 검증 + ChestX-Det 시험용 절반, 심비대 VinDr 검증). 예외로 기흉 기준값은 SIIM 시험용 "기흉 없음" 사진의 헛켜짐을 11.5%로 맞춰 정해서, 아래 표의 SIIM 찾음·헛켜짐은 그만큼 유리합니다(AUROC는 기준값과 상관없음). 모델을 바꿀 때마다 합격 기준을 먼저 적은 뒤 시험했고, 통과 못 한 실험은 서비스에 넣지 않았습니다.</p>
+
+    <h2>3. 성능 (학습에 쓰지 않은 사진)</h2>
+    <p>AUROC: 소견이 있는 사진과 없는 사진을 얼마나 잘 가르는지(1에 가까울수록 좋음, 0.5는 찍기). 찾음: 소견 있는 사진 중 서비스 기준값에서 켜진 비율. 헛켜짐: 소견 없는 사진 중 켜진 비율.</p>
+    <div class="wrap"><table>
+      <tr><th>소견</th><th>시험 자료 (있음/없음)</th><th>AUROC</th><th>찾음</th><th>헛켜짐</th></tr>
+      <tr><td rowspan="2">폐음영 (참고)</td><td>PadChest-GR, 스페인 병원 (52/409)</td><td class="num">0.887</td><td class="num">57.7%</td><td class="num">7.3%</td></tr>
+      <tr><td>ChestX-Det 시험용, 전문의 3명 라벨 (184/217)</td><td class="num">0.848</td><td class="num">71.2%</td><td class="num">18.4%</td></tr>
+      <tr><td rowspan="2">흉막삼출</td><td>PadChest-GR 시험 분할 (39/422)</td><td class="num">0.962</td><td class="num">89.7%</td><td class="num">4.7%</td></tr>
+      <tr><td>ChestX-Det 시험용 중 기준값에 안 쓴 절반 (129/141)</td><td class="num">0.870</td><td class="num">67.4%</td><td class="num">14.9%</td></tr>
+      <tr><td rowspan="2">기흉</td><td>SIIM-ACR 시험용 (290/1,082, 기준값을 여기서 정함)</td><td class="num">0.930</td><td class="num">83.4%</td><td class="num">11.5%</td></tr>
+      <tr><td>ChestX-Det 시험용 (33/63)</td><td class="num">0.986</td><td class="num">87.9%</td><td class="num">-</td></tr>
+      <tr><td>심비대</td><td>PadChest-GR</td><td class="num">0.919</td><td class="num">76.8%</td><td class="num">13.8%</td></tr>
+    </table></div>
+    <p>참고로 상용 제품(Lunit INSIGHT CXR)은 다른 병원 독립 검증에서 10개 소견 AUROC 0.88~0.999가 보고됐습니다. 흉막삼출·기흉·심비대는 그 아래쪽 범위에 가깝고, 폐음영은 더 낮아 화면에서 "참고"로만 보여 줍니다.</p>
+    <p>위치: 기흉은 의사 모양과 겹치는 정도(Dice) 중앙값 0.62(SIIM), 0.55(ChestX-Det). 폐음영은 표시한 곳의 약 25%가 의사 박스 밖입니다(NIH).</p>
+
+    <h2>4. 화면 공유 분석에서 보여 주는 규칙</h2>
+    <ul>
+      <li>1순위는 "점수 ÷ 그 소견 기준값"이 가장 큰 소견입니다. 흉부 문제 401장에서 1순위가 문제의 대표 소견과 맞는 비율은 55%입니다(NIH 자동 라벨이라 정답에도 잡음이 있음).</li>
+      <li>그림에는 1순위와, 기준값의 2배 이상인 소견만 최대 2개 칠합니다. 의사 라벨 138장에서 없는 소견이 칠해진 사진이 38%에서 15%로 줄었습니다. 나머지는 "약하게 보임"으로 글에만 적습니다.</li>
+      <li>폐음영은 색 없이 테두리와 "(참고)"만 그립니다.</li>
+      <li id="gate">흉부 X-ray가 아닌 사진은 분석하지 않고 거절합니다(아래 5번).</li>
+    </ul>
+
+    <h2>5. 흉부 사진이 아닌 입력 거르기</h2>
+    <p id="gate-result">분석 전에 심장·폐 윤곽 모델로 폐가 보이는지 봅니다. 폐(왼쪽·오른쪽 중 하나)를 신뢰도 0.5 이상으로 찾지 못하면 분석하지 않고 "흉부 X-ray 정면 사진이 아닌 것 같아요"(422)를 돌려줍니다. 화면 공유는 사진 일부만 잘라 올 수 있어 "폐 하나"를 기준으로 했습니다.</p>
+    <div class="wrap"><table>
+      <tr><th>사진</th><th>통과(분석함)</th></tr>
+      <tr><td>흉부 X-ray (문제 554장 + 정상 200장)</td><td class="num">754 / 754</td></tr>
+      <tr><td>흉부 사진을 반으로 자른 것 (100장씩)</td><td class="num">왼쪽 반 99%, 오른쪽 반 100%, 아래 반 94%, 1/4 조각 93%</td></tr>
+      <tr><td>흉부가 아닌 사진 (뇌 MRI 40, 동물 40, 자동차 25, 만든 그림 9)</td><td class="num">3 / 114 (뇌 MRI 1, 동물 1, 밝기 기울기 그림 1)</td></tr>
+    </table></div>
+    <p>기준값을 이 사진들을 보고 정했으므로 처음 보는 사진에서는 숫자가 조금 다를 수 있습니다. 흉부가 아닌 사진을 100% 거르지는 못합니다.</p>
+
+    <h2>6. 알려진 한계</h2>
+    <ul>
+      <li><strong>누워서 찍은 사진(AP)</strong>: 심장이 크게 보여 심비대가 잘못 켜지기 쉽고, 폐음영·흉막삼출도 헛켜짐이 많습니다(NIH AP 사진에서 폐음영 헛켜짐 약 65%).</li>
+      <li><strong>기흉</strong>: 학습·시험 사진이 모두 NIH 계열이라, 다른 병원 기흉 성능은 확인하지 못했습니다(PadChest-GR 기흉 4장뿐).</li>
+      <li><strong>폐음영</strong>: 원인(폐렴, 부종, 출혈 등)과 모양이 다양하고 의사끼리도 경계가 엇갈립니다. 공개 데이터를 더 찾았지만 코로나·결핵 위주이거나 연구자 인증이 필요해 v4에서 멈췄습니다.</li>
+      <li><strong>NIH 라벨</strong>: 판독문에서 자동으로 뽑은 라벨이라 틀린 정답이 섞여 있습니다. NIH 숫자는 참고로만 쓰고 합격 판정은 의사가 직접 그린 정답(PadChest-GR, ChestX-Det, VinDr, SIIM)으로 했습니다.</li>
+      <li><strong>같은 환자</strong>: 같은 사진은 빼고 시험했지만, 같은 환자의 다른 사진까지는 다 확인하지 못했습니다.</li>
+      <li><strong>학습 효과</strong>: 이 화면이 학습자 실력을 올리는지는 재지 않았습니다.</li>
+      <li><strong>속도</strong>: 이 PC CPU에서 사진 한 장에 약 6초(모델 5개 + 흉부 확인). 흉부가 아닌 사진은 약 1초 만에 거절. GPU 서버에서는 따로 재지 않았습니다.</li>
+    </ul>
+
+    <h2>7. 데이터 출처</h2>
+    <ul>
+      <li>NIH ChestX-ray14 — 학습 문제, 정상 사진, 성능 확인</li>
+      <li>RSNA Pneumonia Detection, SIIM-FISABIO-RSNA COVID-19 — 폐음영</li>
+      <li>VinDr-CXR — 폐음영·흉막삼출·심비대, 심흉비 기준 분포</li>
+      <li>PadChest-GR — 흉막삼출 학습(학습 분할), 외부 시험(시험 분할, 환자 겹침 없음)</li>
+      <li>Pulmonary Edema Features — 흉막삼출</li>
+      <li>SIIM-ACR Pneumothorax — 기흉 모양</li>
+      <li>ChestX-Det — 흉막삼출·기흉·폐음영 학습, 의사 라벨 시험</li>
+      <li>CheXmask — 심장·폐 윤곽</li>
+    </ul>
+    <p>자세한 실험 과정과 실패한 시도는 <a href="thorax.html">흉부 X-ray 분석 설명</a>에 있습니다.</p>
+  </main>
+</body>
+</html>
