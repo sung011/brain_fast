@@ -1,0 +1,131 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-northeast-2
+  ECR_REPOSITORY: brain-fast
+  ECS_CLUSTER: brain-fast
+  ECS_SERVICE: brain-fast
+  TASK_FAMILY: brain-fast
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache || true
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::189624868914:role/brain-fast-github
+          aws-region: ap-northeast-2
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push image
+        id: image
+        env:
+          REGISTRY: 189624868914.dkr.ecr.ap-northeast-2.amazonaws.com
+        run: |
+          IMAGE="$REGISTRY/$ECR_REPOSITORY:${GITHUB_SHA}"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "uri=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Register task definition and deploy
+        env:
+          IMAGE: ${{ steps.image.outputs.uri }}
+        run: |
+          set -euo pipefail
+          secret_arn() {
+            aws secretsmanager describe-secret --secret-id "$1" --query ARN --output text
+          }
+          DATABASE_URL_ARN="$(secret_arn brain-fast/database-url)"
+          SECRET_KEY_ARN="$(secret_arn brain-fast/secret-key)"
+          HF_TOKEN_ARN="$(secret_arn brain-fast/hf-token)"
+          cat > /tmp/taskdef.json <<EOF
+          {
+            "family": "${TASK_FAMILY}",
+            "networkMode": "awsvpc",
+            "requiresCompatibilities": ["FARGATE"],
+            "cpu": "2048",
+            "memory": "8192",
+            "executionRoleArn": "arn:aws:iam::189624868914:role/brain-fast-ecs-execution",
+            "taskRoleArn": "arn:aws:iam::189624868914:role/brain-fast-ecs-task",
+            "ephemeralStorage": {"sizeInGiB": 40},
+            "containerDefinitions": [
+              {
+                "name": "app",
+                "image": "${IMAGE}",
+                "essential": true,
+                "portMappings": [{"containerPort": 8000, "protocol": "tcp"}],
+                "environment": [{"name": "MEDGEMMA_BACKEND", "value": "template"}],
+                "secrets": [
+                  {"name": "DATABASE_URL", "valueFrom": "${DATABASE_URL_ARN}"},
+                  {"name": "SECRET_KEY", "valueFrom": "${SECRET_KEY_ARN}"},
+                  {"name": "HF_TOKEN", "valueFrom": "${HF_TOKEN_ARN}"}
+                ],
+                "logConfiguration": {
+                  "logDriver": "awslogs",
+                  "options": {
+                    "awslogs-group": "/ecs/brain-fast",
+                    "awslogs-region": "ap-northeast-2",
+                    "awslogs-stream-prefix": "app"
+                  }
+                }
+              }
+            ]
+          }
+          EOF
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          text = Path("/tmp/taskdef.json").read_text()
+          Path("/tmp/taskdef.json").write_text(json.dumps(json.loads(text)))
+          PY
+          TASK_ARN="$(aws ecs register-task-definition --cli-input-json file:///tmp/taskdef.json --query 'taskDefinition.taskDefinitionArn' --output text)"
+          echo "task=$TASK_ARN"
+
+          ACTIVE="$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" --query 'length(services[?status==`ACTIVE`])' --output text)"
+          if [ "$ACTIVE" = "0" ]; then
+            aws ecs create-service \
+              --cluster "$ECS_CLUSTER" \
+              --service-name "$ECS_SERVICE" \
+              --task-definition "$TASK_ARN" \
+              --desired-count 1 \
+              --launch-type FARGATE \
+              --health-check-grace-period-seconds 300 \
+              --deployment-configuration "deploymentCircuitBreaker={enable=true,rollback=true},maximumPercent=200,minimumHealthyPercent=100" \
+              --network-configuration "awsvpcConfiguration={subnets=[subnet-0f04b2f98855a607d,subnet-06d6bad86a8ac8a51],securityGroups=[sg-0cccf16ff5b3bc7a6],assignPublicIp=ENABLED}" \
+              --load-balancers "targetGroupArn=arn:aws:elasticloadbalancing:ap-northeast-2:189624868914:targetgroup/brain-fast-tg/49d3b3638c5d1d67,containerName=app,containerPort=8000"
+          else
+            aws ecs update-service \
+              --cluster "$ECS_CLUSTER" \
+              --service "$ECS_SERVICE" \
+              --task-definition "$TASK_ARN" \
+              --force-new-deployment >/dev/null
+          fi
+
+          SCHEMA_TASK="$(aws ecs run-task \
+            --cluster "$ECS_CLUSTER" \
+            --launch-type FARGATE \
+            --task-definition "$TASK_ARN" \
+            --network-configuration "awsvpcConfiguration={subnets=[subnet-0f04b2f98855a607d],securityGroups=[sg-0cccf16ff5b3bc7a6],assignPublicIp=ENABLED}" \
+            --overrides '{"containerOverrides":[{"name":"app","command":["python","docker/apply_schema.py"]}]}' \
+            --query 'tasks[0].taskArn' --output text)"
+          echo "schema task=$SCHEMA_TASK"
+          aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$SCHEMA_TASK"
+          EXIT="$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$SCHEMA_TASK" --query 'tasks[0].containers[0].exitCode' --output text)"
+          echo "schema exit=$EXIT"
+          test "$EXIT" = "0"
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
