@@ -101,7 +101,7 @@ jobs:
                   {"name": "KNEE_HF_REPO", "value": "parkpungam/Knee_MRI"},
                   {"name": "KNEE_HF_REVISION", "value": "395405aa4256c14fc160a98ef98e855adc01eab2"},
                   {"name": "KNEE_ASSET_ROOTS", "value": "/knee_series/"},
-                  {"name": "KNEE_IMAGE_DIR", "value": "/Users/gimseong-il/Desktop/팀플/data/knee_series_root"},
+                  {"name": "KNEE_NAS_IMAGE_BASE_URL", "value": "https://kr.object.ncloudstorage.com/biz02gj"},
                   {"name": "KNEE_ROI_GRADE_ENABLED", "value": "1"},
                   {"name": "KNEE_GUEST_VIEW_ENABLED", "value": "1"},
                   {"name": "KNEE_GUEST_ALLOWED_ORIGINS", "value": "http://127.0.0.1:8093,http://localhost:8093"},
