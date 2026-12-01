@@ -121,7 +121,7 @@ jobs:
             --launch-type FARGATE \
             --task-definition "$TASK_ARN" \
             --network-configuration "awsvpcConfiguration={subnets=[subnet-0f04b2f98855a607d],securityGroups=[sg-0cccf16ff5b3bc7a6],assignPublicIp=ENABLED}" \
-            --overrides '{"containerOverrides":[{"name":"app","command":["python","docker/apply_schema.py"]}]}' \
+            --overrides '{"containerOverrides":[{"name":"app","command":["sh","-c","PYTHONPATH=/app python /app/docker/apply_schema.py"]}]}' \
             --query 'tasks[0].taskArn' --output text)"
           echo "schema task=$SCHEMA_TASK"
           aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$SCHEMA_TASK"
