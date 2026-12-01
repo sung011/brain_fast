@@ -55,6 +55,10 @@ jobs:
           HF_TOKEN_ARN="$(secret_arn brain-fast/hf-token)"
           NCP_ACCESS_KEY_ARN="$(secret_arn brain-fast/ncp-access-key)"
           NCP_SECRET_KEY_ARN="$(secret_arn brain-fast/ncp-secret-key)"
+          KNEE_HF_TOKEN_ARN="$(secret_arn brain-fast/knee-hf-token)"
+          KNEE_PROBLEM_TOKEN_KEY_ARN="$(secret_arn brain-fast/knee-problem-token-key)"
+          SIGNUP_EMAIL_CODE_SECRET_ARN="$(secret_arn brain-fast/signup-email-code-secret)"
+          SIGNUP_SMTP_PASSWORD_ARN="$(secret_arn brain-fast/signup-smtp-password)"
           cat > /tmp/taskdef.json <<EOF
           {
             "family": "${TASK_FAMILY}",
@@ -81,14 +85,44 @@ jobs:
                   {"name": "NAS_POPUP_PATH", "value": "/stylesheets/assets/popup"},
                   {"name": "NAS_PUBLIC_ROOT", "value": "/web/mu_shop/public"},
                   {"name": "NAS_PUBLIC_BASE_URL", "value": "https://kr.object.ncloudstorage.com/biz02gj"},
-                  {"name": "NAS_UPLOAD_ON_ANALYZE", "value": "true"}
+                  {"name": "NAS_UPLOAD_ON_ANALYZE", "value": "true"},
+                  {"name": "NAS_VERIFY_SSL", "value": "true"},
+                  {"name": "HF_REPO", "value": "kimsungil/Brain_Hemorrhage"},
+                  {"name": "ENABLE_GERMINOMA", "value": "1"},
+                  {"name": "BRAIN_MRI_HF_REPO", "value": "uonco/brain-mri-5disease-yolo26s-seg"},
+                  {"name": "BRAIN_MRI_HF_FILENAME", "value": "best.pt"},
+                  {"name": "BRAIN_MRI_CONF_THRESHOLD", "value": "0.25"},
+                  {"name": "THORAX_HF_REPO", "value": "Esqaa/mediscan-thorax-models"},
+                  {"name": "THORAX_PACKAGES", "value": "mediscan_opacity_detector_v3,mediscan_effusion_detector_v3,mediscan_pneumothorax_segmenter_v1,mediscan_cardiomegaly_detector_v1,mediscan_heartlung_segmenter_v1"},
+                  {"name": "ABDOMEN_HF_REPO", "value": "kimsungil/abdomen_m1"},
+                  {"name": "ABDOMEN_HF_FILENAME", "value": "best.pt"},
+                  {"name": "ABDOMEN_CONF_THRESHOLD", "value": "0.15"},
+                  {"name": "MEDGEMMA_FALLBACK_TEMPLATE", "value": "1"},
+                  {"name": "KNEE_HF_REPO", "value": "parkpungam/Knee_MRI"},
+                  {"name": "KNEE_HF_REVISION", "value": "395405aa4256c14fc160a98ef98e855adc01eab2"},
+                  {"name": "KNEE_ASSET_ROOTS", "value": "/knee_series/"},
+                  {"name": "KNEE_IMAGE_DIR", "value": "/Users/gimseong-il/Desktop/팀플/data/knee_series_root"},
+                  {"name": "KNEE_ROI_GRADE_ENABLED", "value": "1"},
+                  {"name": "KNEE_GUEST_VIEW_ENABLED", "value": "1"},
+                  {"name": "KNEE_GUEST_ALLOWED_ORIGINS", "value": "http://127.0.0.1:8093,http://localhost:8093"},
+                  {"name": "KNEE_GUEST_COOKIE_SECURE", "value": "0"},
+                  {"name": "SIGNUP_EMAIL_VERIFICATION_ENABLED", "value": "true"},
+                  {"name": "SIGNUP_SMTP_HOST", "value": "smtp.daum.net"},
+                  {"name": "SIGNUP_SMTP_PORT", "value": "465"},
+                  {"name": "SIGNUP_SMTP_SSL", "value": "true"},
+                  {"name": "SIGNUP_SMTP_FROM", "value": "jeoung_zero@daum.net"},
+                  {"name": "SIGNUP_SMTP_USER", "value": "jeoung_zero@daum.net"}
                 ],
                 "secrets": [
                   {"name": "DATABASE_URL", "valueFrom": "${DATABASE_URL_ARN}"},
                   {"name": "SECRET_KEY", "valueFrom": "${SECRET_KEY_ARN}"},
                   {"name": "HF_TOKEN", "valueFrom": "${HF_TOKEN_ARN}"},
                   {"name": "NCP_ACCESS_KEY", "valueFrom": "${NCP_ACCESS_KEY_ARN}"},
-                  {"name": "NCP_SECRET_KEY", "valueFrom": "${NCP_SECRET_KEY_ARN}"}
+                  {"name": "NCP_SECRET_KEY", "valueFrom": "${NCP_SECRET_KEY_ARN}"},
+                  {"name": "KNEE_HF_TOKEN", "valueFrom": "${KNEE_HF_TOKEN_ARN}"},
+                  {"name": "KNEE_PROBLEM_TOKEN_KEY", "valueFrom": "${KNEE_PROBLEM_TOKEN_KEY_ARN}"},
+                  {"name": "SIGNUP_EMAIL_CODE_SECRET", "valueFrom": "${SIGNUP_EMAIL_CODE_SECRET_ARN}"},
+                  {"name": "SIGNUP_SMTP_PASSWORD", "valueFrom": "${SIGNUP_SMTP_PASSWORD_ARN}"}
                 ],
                 "logConfiguration": {
                   "logDriver": "awslogs",

@@ -67,6 +67,8 @@
     <ul>
       <li>화면 주소는 로드밸런서 DNS입니다. 앱 컨테이너의 8000번 포트는 인터넷에 직접 열려 있지 않습니다.</li>
       <li>DB 비밀번호와 <code>SECRET_KEY</code>, <code>HF_TOKEN</code>은 AWS Secrets Manager에만 있습니다.</li>
+      <li>부위별 Hugging Face 저장소 이름, 무릎 경로 <code>KNEE_ASSET_ROOTS</code>, 메일 서버 주소는 태스크 환경 변수입니다. 무릎 토큰, 문제 서명 키, 메일 비밀번호는 Secrets Manager에만 있습니다.</li>
+      <li><code>KNEE_IMAGE_DIR</code>는 개발 PC 폴더입니다. Fargate 디스크에는 그 폴더가 없습니다.</li>
       <li>서버는 켜질 때 모델을 미리 받지 않습니다. 분석을 요청할 때 받으며, 가중치가 없으면 해당 분석만 준비 중으로 응답합니다.</li>
       <li>첫 이미지 빌드는 PyTorch 때문에 크고 오래 걸립니다.</li>
     </ul>
