@@ -41,9 +41,9 @@
         <dt>무엇을 하는지</dt>
         <dd>Docker 이미지를 ECR <code>brain-fast</code>에 올린 뒤, 그 이미지 주소로 태스크 정의를 등록하고 ECS 서비스 <code>brain-fast</code>를 갱신합니다. 이어서 빈 데이터베이스에 테이블이 없으면 <code>docker/apply_schema.py</code>를 한 번 실행합니다.</dd>
         <dt>무엇을 돌려주는지</dt>
-        <dd>로드밸런서 주소로 접속하는 웹 서버. 데이터베이스는 RDS PostgreSQL <code>mediscan_note</code>입니다.</dd>
+        <dd>로드밸런서 주소로 접속하는 웹 서버. 데이터베이스는 예전에 쓰던 Supabase PostgreSQL입니다. 주소는 Secrets Manager의 <code>DATABASE_URL</code>에만 있습니다.</dd>
         <dt>하지 않는 일</dt>
-        <dd>로컬 <code>.env</code>를 이미지에 넣지 않습니다. 네이버 클라우드에 있는 기존 이미지를 AWS로 복사하지 않습니다. 진단 판정을 하지 않습니다.</dd>
+        <dd>로컬 <code>.env</code>를 이미지에 넣지 않습니다. 네이버 클라우드 키는 Secrets Manager에 두고, 이미지 주소에는 버킷 이름을 붙입니다. 진단 판정을 하지 않습니다.</dd>
       </dl>
     </article>
 

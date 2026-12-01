@@ -21,7 +21,7 @@
     <h1>학습 문서</h1>
     <p>기능을 코드로만 두지 않고, 각 부분이 무엇을 하는지 이 목록에서 읽습니다. 파일을 브라우저로 열면 됩니다.</p>
     <ul>
-      <li><a href="aws-deploy.html">AWS 배포</a> — <code>main</code>에 푸시하면 GitHub Actions가 이미지를 ECR에 올리고 ECS Fargate에서 서버를 바꿉니다. DB는 RDS PostgreSQL입니다.</li>
+      <li><a href="aws-deploy.html">AWS 배포</a> — <code>main</code>에 푸시하면 GitHub Actions가 이미지를 ECR에 올리고 ECS Fargate에서 서버를 바꿉니다. DB는 기존 Supabase입니다.</li>
       <li><a href="object-storage.html">이미지 저장</a> — 스터디·팝업·채점 이미지와 분석 결과 파일을 네이버 클라우드 Object Storage 버킷에 올립니다.</li>
       <li><a href="account-recovery.html">아이디·비밀번호 찾기</a> — 가입 정보 확인, 화면·API 연결, 해시 저장 흐름. 마이페이지 본인 조회(GET /me)·학습 통계(GET /me/stats)·정보 수정/비밀번호 변경(GET /me/settings, PATCH /me/profile, POST /me/password)·로그아웃(POST /logout)도 같은 문서에서 다룬다.</li>
       <li><a href="brain.html">뇌 CT 분석</a> — 화면 캡처를 받아 출혈·생식세포종양 가능성을 보고, 색으로 위치를 표시한 뒤 한국어 설명을 만듭니다.</li>

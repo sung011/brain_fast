@@ -53,6 +53,8 @@ jobs:
           DATABASE_URL_ARN="$(secret_arn brain-fast/database-url)"
           SECRET_KEY_ARN="$(secret_arn brain-fast/secret-key)"
           HF_TOKEN_ARN="$(secret_arn brain-fast/hf-token)"
+          NCP_ACCESS_KEY_ARN="$(secret_arn brain-fast/ncp-access-key)"
+          NCP_SECRET_KEY_ARN="$(secret_arn brain-fast/ncp-secret-key)"
           cat > /tmp/taskdef.json <<EOF
           {
             "family": "${TASK_FAMILY}",
@@ -69,11 +71,24 @@ jobs:
                 "image": "${IMAGE}",
                 "essential": true,
                 "portMappings": [{"containerPort": 8000, "protocol": "tcp"}],
-                "environment": [{"name": "MEDGEMMA_BACKEND", "value": "template"}],
+                "environment": [
+                  {"name": "MEDGEMMA_BACKEND", "value": "template"},
+                  {"name": "NCP_BUCKET", "value": "biz02gj"},
+                  {"name": "NCP_ENDPOINT", "value": "https://kr.object.ncloudstorage.com"},
+                  {"name": "NCP_REGION", "value": "kr-standard"},
+                  {"name": "NAS_BASE_PATH", "value": "/stylesheets/assets"},
+                  {"name": "NAS_REVIEW_PATH", "value": "/stylesheets/assets/review"},
+                  {"name": "NAS_POPUP_PATH", "value": "/stylesheets/assets/popup"},
+                  {"name": "NAS_PUBLIC_ROOT", "value": "/web/mu_shop/public"},
+                  {"name": "NAS_PUBLIC_BASE_URL", "value": "https://kr.object.ncloudstorage.com/biz02gj"},
+                  {"name": "NAS_UPLOAD_ON_ANALYZE", "value": "true"}
+                ],
                 "secrets": [
                   {"name": "DATABASE_URL", "valueFrom": "${DATABASE_URL_ARN}"},
                   {"name": "SECRET_KEY", "valueFrom": "${SECRET_KEY_ARN}"},
-                  {"name": "HF_TOKEN", "valueFrom": "${HF_TOKEN_ARN}"}
+                  {"name": "HF_TOKEN", "valueFrom": "${HF_TOKEN_ARN}"},
+                  {"name": "NCP_ACCESS_KEY", "valueFrom": "${NCP_ACCESS_KEY_ARN}"},
+                  {"name": "NCP_SECRET_KEY", "valueFrom": "${NCP_SECRET_KEY_ARN}"}
                 ],
                 "logConfiguration": {
                   "logDriver": "awslogs",
