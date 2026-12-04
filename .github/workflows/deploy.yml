@@ -155,7 +155,7 @@ jobs:
               --task-definition "$TASK_ARN" \
               --desired-count 1 \
               --launch-type FARGATE \
-              --health-check-grace-period-seconds 900 \
+              --health-check-grace-period-seconds 300 \
               --deployment-configuration "deploymentCircuitBreaker={enable=true,rollback=true},maximumPercent=200,minimumHealthyPercent=100" \
               --network-configuration "awsvpcConfiguration={subnets=[subnet-0f04b2f98855a607d,subnet-06d6bad86a8ac8a51],securityGroups=[sg-0cccf16ff5b3bc7a6],assignPublicIp=ENABLED}" \
               --load-balancers "targetGroupArn=arn:aws:elasticloadbalancing:ap-northeast-2:189624868914:targetgroup/brain-fast-tg/49d3b3638c5d1d67,containerName=app,containerPort=8000"
@@ -164,7 +164,6 @@ jobs:
               --cluster "$ECS_CLUSTER" \
               --service "$ECS_SERVICE" \
               --task-definition "$TASK_ARN" \
-              --health-check-grace-period-seconds 900 \
               --force-new-deployment >/dev/null
           fi
 
