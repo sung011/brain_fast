@@ -17,6 +17,7 @@ class RagIndexError(Exception):
 
 
 _chunks: dict | None = None
+_records: list | None = None
 _vec_db = None
 
 _DOC_CLASS = "langchain_core.documents.base.Document"
@@ -54,9 +55,26 @@ class _IndexUnpickler(pickle.Unpickler):
 
 def reset() -> None:
     """불러 둔 색인을 잊는다. 테스트에서 경로를 바꾼 뒤에 쓴다."""
-    global _chunks, _vec_db
+    global _chunks, _records, _vec_db
     _chunks = None
+    _records = None
     _vec_db = None
+
+
+def prepared_records() -> list:
+    """색인 용어 글을 한 번만 읽어 둔다. 검색마다 문장을 다시 가르지 않는다."""
+    global _records
+    if _records is not None:
+        return _records
+    from .entries import entry_record
+
+    built = []
+    for parts in row_chunks().values():
+        record = entry_record(list(parts))
+        if record:
+            built.append(record)
+    _records = built
+    return _records
 
 
 def row_chunks() -> dict:

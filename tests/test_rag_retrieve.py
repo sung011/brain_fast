@@ -51,6 +51,22 @@ def test_exact_non_disease_goes_to_glossary_once():
     assert diseases == []
 
 
+def test_english_name_matches_ignoring_case():
+    chunks = {
+        1: ["en: Cardiomegaly\nkr: 심장비대\ndefinition_kr: 심장이 커진 상태이다."],
+    }
+    _, glossary, diseases, _ = retrieve.find_answers("cardiomegaly", chunks=chunks)
+    assert [item[4] for item in glossary + diseases] == ["심장비대"]
+
+
+def test_simbiddae_finds_indexed_heart_enlargement():
+    chunks = {
+        1: ["en: cardiomegaly\nkr: 심장비대\ndefinition_kr: 심장이 커진 상태이다."],
+    }
+    _, glossary, diseases, _ = retrieve.find_answers("심비대", chunks=chunks)
+    assert [item[4] for item in glossary + diseases] == ["심장비대"]
+
+
 def test_entry_keeps_english_name_and_definition():
     chunks = {
         1: [
