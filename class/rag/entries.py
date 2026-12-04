@@ -67,6 +67,52 @@ def _offtopic_sentence(piece: str) -> bool:
     return False
 
 
+# 표제어 앞부분이 이런 글이면 의학 용어가 아니다. 컴퓨터·식물·곤충 도감·운전.
+_NOT_MEDICAL = (
+    "컴퓨터 과학에서", "컴퓨터 과학의", "프로그래밍 언어", "컴퓨터 소프트웨어",
+    "컴퓨터 프로그램", "컴퓨터(영어:", "웹 브라우저", "스마트폰(", "블록체인(",
+    "기계 학습(", "머신 러닝", "데이터베이스 관리 시스템", "데이터베이스(영어:",
+    "CD-ROM", "콤팩트 디스크", "읽기 전용 메모리", "화소(畵素)", "픽셀(",
+    "순서도(영어:", "자동화(自動化", "로봇공학", "로보틱스", "소프트웨어 설계",
+    "소프트웨어 검증", "자연어 처리(", "심층 학습", "딥 러닝", "강화 학습(",
+    "그래프 신경망", "군집화 알고리즘", "데이터 마이닝", "데이터 압축",
+    "데이터 큐레이션", "검색 엔진(", "모바일 앱(", "컴퓨터 그래픽스",
+    "컴퓨터 보안", "지리 정보 시스템", "교육 기술(", "건축 도면", "백과사전(",
+    "비대체 토큰", "병렬 알고리즘", "숨겨진 마르코프", "연성 컴퓨팅",
+    "컴퓨터 지원 설계", "컴퓨터 지원 학습", "마이크로컴퓨터 기반",
+    "운전(運轉)", "추상(抽象)은 사물을", "접근성(接近性)",
+    "분류(classification)는 대상을", "C 프로그래밍 언어",
+    "마운트(mount)는 컴퓨터", "프로세싱(Processing)은 컴퓨터",
+    "식물학에서", "식물학(", "식물을 연구하는", "갈매나무과에 속하는 식물",
+    "나방은 나비목", "나비목(Lepidoptera)은 곤충", "나비목 곤충의 유생",
+    "모기과의 곤충", "독사의 한 속", "벼룩의 한 속이다", "점액곰팡이",
+    "포자잎(", "모식종(", "선형동물의 일종", "예쁜꼬마선충(", "매미나방속",
+)
+# 문장이 여기서 끝나면 출처가 중간에서 끊긴 것이다.
+_CUT_END = ("예를 들어,", "예를 들어", "(즉,", "(즉", "즉,")
+
+
+def _not_medical(text: str) -> bool:
+    """설명 앞부분이 의학이 아닌 글인지 본다."""
+    lead = text[:220]
+    return any(phrase in lead for phrase in _NOT_MEDICAL)
+
+
+def _trimmed_explanation(text: str) -> str:
+    """끊긴 끝문장을 뺀다. 남는 문장이 없으면 빈 문자열이다."""
+    text = re.sub(r"\s+", " ", text).strip()
+    if "의 ," in text and text.count(",") >= 4:
+        return ""
+    pieces = _sentences(text) or [text]
+    if pieces[-1].endswith(_CUT_END):
+        pieces = pieces[:-1]
+    kept = " ".join(pieces).strip()
+    if kept.endswith(_CUT_END):
+        marks = list(re.finditer(r"다\.|요\.", kept))
+        kept = kept[:marks[-1].end()].strip() if marks else ""
+    return kept
+
+
 def usable_explanation(text: str) -> str:
     """생물 분류·학습에 맞지 않는 문장을 뺀다. 분류 문장만 남으면 빈 문자열이다."""
     pieces = _sentences(text)
@@ -101,6 +147,14 @@ def entry_record(parts: list[str]) -> dict | None:
     name = name_ko or name_en
     explanation = definition_ko or definition_en
     if not name or not explanation:
+        return None
+    # 영어 이름이 미국 지명으로 붙은 동음이의(심장=Maine)는 빼 둔다.
+    if name_en.strip().lower() == "maine":
+        return None
+    if _not_medical(explanation):
+        return None
+    explanation = _trimmed_explanation(explanation)
+    if not explanation:
         return None
     return {
         "name": name,

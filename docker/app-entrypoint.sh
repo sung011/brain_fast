@@ -20,4 +20,9 @@ echo " 로그의 http://0.0.0.0:8000 은 컨테이너 안 주소입니다."
 echo "============================================================"
 echo
 
+# 테이블 생성 작업은 색인 없이 바로 실행한다.
+if ! echo "$*" | grep -q "apply_schema.py"; then
+  PYTHONPATH=/app python /app/docker/fetch_rag_index.py
+fi
+
 exec "$@"

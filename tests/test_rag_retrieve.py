@@ -144,6 +144,40 @@ def test_barnacle_homonym_is_hidden_and_medical_chest_remains():
     assert "갑각류" not in " ".join(item["explanation"] for item in found["glossary"])
 
 
+def test_nonmedical_and_cut_entries_are_hidden():
+    hidden = entries.entry_record([
+        "kr: 배열\nen: array\n"
+        "definition_kr: 컴퓨터 과학에서 배열은 같은 크기의 값을 모아 둔 자료 구조이다."
+    ])
+    assert hidden is None
+    cut = entries.entry_record([
+        "kr: 느린분열소체\nen: bradyzoite\n"
+        "definition_kr: (biology) 다양한 인수공통 미생물의 고착 형태; 예를 들어,"
+    ])
+    assert cut is None
+    maine = entries.entry_record([
+        "kr: 심장\nen: Maine\n"
+        "definition_kr: 혈액을 순환시키는 근육 기관이다."
+    ])
+    assert maine is None
+    dermatitis = entries.entry_record([
+        "kr: 모충피부염\nen: caterpillar dermatitis\n"
+        "definition_kr: 나비목 애벌레 털이 피부에 닿아 생기는 접촉 피부염이다."
+    ])
+    assert dermatitis is not None
+    assert "피부염" in dermatitis["explanation"]
+
+
+def test_cut_tail_is_removed_when_the_definition_remains():
+    record = entries.entry_record([
+        "kr: 귀소수용체\nen: homing receptor\n"
+        "definition_kr: 림프구 귀환 수용체는 세포 부착 분자이다. 조직으로 돌아가는 과정은 예를 들어"
+    ])
+    assert record is not None
+    assert "세포 부착 분자" in record["explanation"]
+    assert not record["explanation"].endswith("예를 들어")
+
+
 def test_vulgar_sentence_is_dropped_but_anatomy_sentence_stays():
     record = entries.entry_record([
         "kr: 유방; 가슴\nen: breast\n"
