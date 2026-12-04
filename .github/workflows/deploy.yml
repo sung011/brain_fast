@@ -94,7 +94,7 @@ jobs:
                   {"name": "BRAIN_MRI_HF_FILENAME", "value": "best.pt"},
                   {"name": "BRAIN_MRI_CONF_THRESHOLD", "value": "0.25"},
                   {"name": "THORAX_HF_REPO", "value": "Esqaa/mediscan-thorax-models"},
-                  {"name": "THORAX_PACKAGES", "value": "mediscan_opacity_detector_v3,mediscan_effusion_detector_v3,mediscan_pneumothorax_segmenter_v1,mediscan_cardiomegaly_detector_v1,mediscan_heartlung_segmenter_v1"},
+                  {"name": "THORAX_PACKAGES", "value": "mediscan_opacity_detector_v4,mediscan_effusion_detector_v3,mediscan_pneumothorax_segmenter_v1,mediscan_cardiomegaly_detector_v1,mediscan_heartlung_segmenter_v1"},
                   {"name": "ABDOMEN_HF_REPO", "value": "kimsungil/abdomen_m1"},
                   {"name": "ABDOMEN_HF_FILENAME", "value": "best.pt"},
                   {"name": "ABDOMEN_CONF_THRESHOLD", "value": "0.15"},
