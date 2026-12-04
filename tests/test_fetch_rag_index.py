@@ -30,6 +30,14 @@ def test_skips_a_file_that_already_matches(tmp_path):
     assert (tmp_path / "index.faiss").read_bytes() == b"data"
 
 
+def test_downloads_only_the_named_file(tmp_path):
+    client = FakeClient()
+    fetched = fetch_rag_index.ensure_index(tmp_path, client, "bucket", ("index.pkl",))
+    assert fetched == ["index.pkl"]
+    assert client.downloaded == ["private/rag/faiss_02/index.pkl"]
+    assert not (tmp_path / "index.faiss").exists()
+
+
 def test_rejects_a_short_download(tmp_path, monkeypatch):
     client = FakeClient()
     client.download_file = lambda bucket, key, dest: Path(dest).write_bytes(b"no")

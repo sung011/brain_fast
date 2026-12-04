@@ -21,8 +21,10 @@ echo "============================================================"
 echo
 
 # 테이블 생성 작업은 색인 없이 바로 실행한다.
+# 용어 사전은 index.pkl 만 있으면 열린다. 큰 벡터 파일은 서버를 연 뒤에 받는다.
 if ! echo "$*" | grep -q "apply_schema.py"; then
-  PYTHONPATH=/app python /app/docker/fetch_rag_index.py
+  PYTHONPATH=/app python /app/docker/fetch_rag_index.py index.pkl
+  PYTHONPATH=/app python /app/docker/fetch_rag_index.py index.faiss &
 fi
 
 exec "$@"

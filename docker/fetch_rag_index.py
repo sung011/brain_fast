@@ -22,11 +22,11 @@ def _remote_size(client, bucket: str, name: str) -> int:
     return int(head["ContentLength"])
 
 
-def ensure_index(directory: Path, client, bucket: str) -> list[str]:
+def ensure_index(directory: Path, client, bucket: str, names: tuple[str, ...] = FILES) -> list[str]:
     """없는 색인만 받는다. 받은 파일 이름을 돌려준다."""
     directory.mkdir(parents=True, exist_ok=True)
     fetched: list[str] = []
-    for name in FILES:
+    for name in names:
         dest = directory / name
         size = _remote_size(client, bucket, name)
         if dest.is_file() and dest.stat().st_size == size:
@@ -41,16 +41,26 @@ def ensure_index(directory: Path, client, bucket: str) -> list[str]:
     return fetched
 
 
-def main() -> int:
+def _names(argv: list[str] | None) -> tuple[str, ...]:
+    if not argv:
+        return FILES
+    unknown = [name for name in argv if name not in FILES]
+    if unknown:
+        raise SystemExit(2)
+    return tuple(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    names = _names(argv)
     directory = import_module("class.rag.config").faiss_dir()
-    if all((directory / name).is_file() and (directory / name).stat().st_size > 0 for name in FILES):
+    if all((directory / name).is_file() and (directory / name).stat().st_size > 0 for name in names):
         print("의학용어 색인이 이미 있습니다.")
         return 0
     storage = ObjectStorageService()
     if not storage.enabled:
         print("의학용어 색인 폴더가 없고 Object Storage 설정도 없습니다.")
         return 0
-    fetched = ensure_index(directory, storage._s3(), storage.bucket)
+    fetched = ensure_index(directory, storage._s3(), storage.bucket, names)
     if fetched:
         print("의학용어 색인을 받았습니다:", ", ".join(fetched))
     else:
@@ -60,7 +70,7 @@ def main() -> int:
 
 if __name__ == "__main__":
     try:
-        raise SystemExit(main())
+        raise SystemExit(main(sys.argv[1:]))
     except Exception as exc:
         print(f"의학용어 색인을 받지 못했습니다: {type(exc).__name__}")
         raise SystemExit(1) from exc

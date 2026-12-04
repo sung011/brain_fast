@@ -26,7 +26,7 @@
     <p><code>GET /glossary/search?q=</code>는 질문 문장에서 검색어를 뽑고, 로컬 FAISS 색인에 들어 있는 용어와 관련 병을 고릅니다. 응답의 <code>items</code> 칸 이름은 <code>GET /glossary</code>와 같습니다. 검색 결과는 학습용 보조이고 진단이 아닙니다.</p>
 
     <div class="note">
-      색인 폴더는 <code>RAG_FAISS_DIR</code>입니다. 비어 있으면 <code>assets/data/faiss_02</code>를 읽습니다. 배포 서버는 그 폴더가 없으면 Object Storage의 <code>private/rag/faiss_02</code>에서 색인을 받은 뒤 검색합니다. 임베딩 모델 이름은 <code>RAG_EMBED_MODEL</code>(기본 <code>qwen3-embedding:8b</code>)이고, 색인을 만들 때 쓴 이름과 같아야 합니다. Ollama 주소가 기본과 다르면 <code>RAG_OLLAMA_BASE_URL</code>만 넣습니다. 배포 서버의 그 주소는 같은 VPC 안의 Ollama(<code>http://ollama.brain-fast.local:11434</code>)입니다. 색인 파일은 저장소에 있는 폴더만 열고, 요청으로 받은 파일은 열지 않습니다. <code>GET /glossary/search</code>는 Ollama를 부르지 않습니다.
+      색인 폴더는 <code>RAG_FAISS_DIR</code>입니다. 비어 있으면 <code>assets/data/faiss_02</code>를 읽습니다. 배포 서버는 그 폴더가 없으면 Object Storage의 <code>private/rag/faiss_02</code>에서 <code>index.pkl</code>을 받은 뒤 서버를 열고, <code>index.faiss</code>는 이어서 받습니다. 용어 사전 검색은 <code>index.pkl</code>만 사용합니다. 임베딩 모델 이름은 <code>RAG_EMBED_MODEL</code>(기본 <code>qwen3-embedding:8b</code>)이고, 색인을 만들 때 쓴 이름과 같아야 합니다. Ollama 주소가 기본과 다르면 <code>RAG_OLLAMA_BASE_URL</code>만 넣습니다. 배포 서버의 그 주소는 같은 VPC 안의 Ollama(<code>http://ollama.brain-fast.local:11434</code>)입니다. 색인 파일은 저장소에 있는 폴더만 열고, 요청으로 받은 파일은 열지 않습니다. <code>GET /glossary/search</code>는 Ollama를 부르지 않습니다.
     </div>
 
     <h2>부르는 법</h2>
