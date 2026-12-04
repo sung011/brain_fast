@@ -111,7 +111,9 @@ jobs:
                   {"name": "SIGNUP_SMTP_PORT", "value": "465"},
                   {"name": "SIGNUP_SMTP_SSL", "value": "true"},
                   {"name": "SIGNUP_SMTP_FROM", "value": "jeoung_zero@daum.net"},
-                  {"name": "SIGNUP_SMTP_USER", "value": "jeoung_zero@daum.net"}
+                  {"name": "SIGNUP_SMTP_USER", "value": "jeoung_zero@daum.net"},
+                  {"name": "RAG_EMBED_MODEL", "value": "qwen3-embedding:8b"},
+                  {"name": "RAG_OLLAMA_BASE_URL", "value": "http://ollama.brain-fast.local:11434"}
                 ],
                 "secrets": [
                   {"name": "DATABASE_URL", "valueFrom": "${DATABASE_URL_ARN}"},

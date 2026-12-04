@@ -39,6 +39,51 @@ def parse_entry(text: str) -> dict[str, str]:
     return fields
 
 
+# 사람 질병이 아닌 생물 분류 문장. 색인에 섞인 동음이의(예: 흉부=Thoracica 따개비)를 거른다.
+_OFFTOPIC = (
+    "갑각류", "따개비", "유병류", "무병류", "삼엽충",
+    "속씨식물", "새의 날개", "새의 가슴", "곤충의 총칭",
+    "설치류이다",
+    "crustacea", "barnacle", "superorder",
+)
+# 이 말이 같은 문장에 있으면 기생충·감염처럼 의학 설명으로 보고 남긴다.
+_HUMAN = ("사람", "인간", "환자", "인체", "감염", "질환", "질병", "증상", "치료", "병원체", "임상")
+# 사전 설명으로 두지 않을 문장. 임상 용어(성교 시 윤활 등)는 여기 넣지 않는다.
+_VULGAR = ("손으로 만지", "입으로 빨", "성교할", "급소", "아름다움을 상징", "젖퉁", "젖무덤")
+
+
+def _sentences(text: str) -> list[str]:
+    text = re.sub(r"\s+", " ", text).strip()
+    parts = re.split(r"(?<=다\.)\s+|(?<=요\.)\s+", text)
+    return [part.strip(" ;") for part in parts if part.strip(" ;")]
+
+
+def _offtopic_sentence(piece: str) -> bool:
+    if any(word in piece for word in _VULGAR):
+        return True
+    folded = piece.lower()
+    if any(word in folded for word in _OFFTOPIC) and not any(word in piece for word in _HUMAN):
+        return True
+    return False
+
+
+def usable_explanation(text: str) -> str:
+    """생물 분류·학습에 맞지 않는 문장을 뺀다. 분류 문장만 남으면 빈 문자열이다."""
+    pieces = _sentences(text)
+    kept = []
+    saw_taxonomy = False
+    for piece in pieces:
+        if any(word in piece for word in _VULGAR):
+            continue
+        if _offtopic_sentence(piece):
+            saw_taxonomy = True
+            continue
+        kept.append(piece)
+    if saw_taxonomy and not any(any(word in piece for word in _HUMAN) for piece in kept):
+        return ""
+    return " ".join(kept)
+
+
 def entry_record(parts: list[str]) -> dict | None:
     """한 행에서 한글·영어 이름과 설명을 꺼낸다. 이름이나 설명이 없으면 None 이다."""
     if not parts:
@@ -46,8 +91,13 @@ def entry_record(parts: list[str]) -> dict | None:
     fields = parse_entry("\n".join(parts))
     name_ko = (fields.get("kr") or "").strip()
     name_en = (fields.get("en") or "").strip()
-    definition_ko = (fields.get("definition_kr") or "").strip()
-    definition_en = (fields.get("definition") or "").strip()
+    raw_ko = (fields.get("definition_kr") or "").strip()
+    raw_en = (fields.get("definition") or "").strip()
+    definition_ko = usable_explanation(raw_ko)
+    definition_en = usable_explanation(raw_en)
+    # 한글 설명이 있었는데 분류 글이라 빠졌으면 영어 설명을 대신 보여 주지 않는다.
+    if raw_ko and not definition_ko:
+        return None
     name = name_ko or name_en
     explanation = definition_ko or definition_en
     if not name or not explanation:
@@ -127,13 +177,11 @@ def short_explanation(text: str) -> str:
         piece = piece.strip(" ;")
         if hangul_count(piece) < 6:
             continue
-        if len(piece) > 180:
-            piece = piece[:180].rstrip(" ,;.") + "."
         kept.append(piece)
         if len(kept) == 2:
             break
     if not kept:
-        return text[:160]
+        return text
     return " ".join(kept)
 
 
@@ -143,17 +191,10 @@ def short_english(text: str) -> str:
     pieces = [piece.strip(" ;") for piece in re.split(r"(?<=\.)\s+", text)]
     pieces = [piece for piece in pieces if piece]
     if not pieces:
-        return text[:160]
+        return text
     kept: list[str] = []
-    total = 0
     for piece in pieces:
-        if not kept and len(piece) > 600:
-            cut = piece[:600].rsplit(" ", 1)[0].rstrip(" ,;")
-            return (cut or piece[:600]) + "…"
-        if kept and total + len(piece) > 600:
-            break
         kept.append(piece)
-        total += len(piece) + 1
         if len(kept) == 3:
             break
     return " ".join(kept)

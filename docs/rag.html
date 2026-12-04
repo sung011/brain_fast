@@ -26,7 +26,7 @@
     <p><code>GET /glossary/search?q=</code>는 질문 문장에서 검색어를 뽑고, 로컬 FAISS 색인에 들어 있는 용어와 관련 병을 고릅니다. 응답의 <code>items</code> 칸 이름은 <code>GET /glossary</code>와 같습니다. 검색 결과는 학습용 보조이고 진단이 아닙니다.</p>
 
     <div class="note">
-      색인 폴더는 <code>RAG_FAISS_DIR</code>입니다. 비어 있으면 <code>assets/data/faiss_02</code>를 읽습니다. 임베딩 모델 이름은 <code>RAG_EMBED_MODEL</code>(기본 <code>qwen3-embedding:8b</code>)이고, 색인을 만들 때 쓴 이름과 같아야 합니다. Ollama 주소가 기본과 다르면 <code>RAG_OLLAMA_BASE_URL</code>만 넣습니다. 색인 파일은 저장소에 있는 폴더만 열고, 요청으로 받은 파일은 열지 않습니다.
+      색인 폴더는 <code>RAG_FAISS_DIR</code>입니다. 비어 있으면 <code>assets/data/faiss_02</code>를 읽습니다. 임베딩 모델 이름은 <code>RAG_EMBED_MODEL</code>(기본 <code>qwen3-embedding:8b</code>)이고, 색인을 만들 때 쓴 이름과 같아야 합니다. Ollama 주소가 기본과 다르면 <code>RAG_OLLAMA_BASE_URL</code>만 넣습니다. 배포 서버의 그 주소는 같은 VPC 안의 Ollama(<code>http://ollama.brain-fast.local:11434</code>)입니다. 색인 파일은 저장소에 있는 폴더만 열고, 요청으로 받은 파일은 열지 않습니다. <code>GET /glossary/search</code>는 Ollama를 부르지 않습니다.
     </div>
 
     <h2>부르는 법</h2>
@@ -90,7 +90,7 @@
       <dt><code>class/rag/entries.py</code></dt>
       <dd>한 줄: 한 행의 조각 글에서 이름·설명을 읽고, 병명인지와 짧은 설명을 정합니다.</dd>
       <dd>받음: <code>kr:</code>, <code>en:</code>, <code>definition:</code>, <code>definition_kr:</code>가 섞인 글.</dd>
-      <dd>함: 칸을 나누고, 같은 이름의 쉼표·세미콜론 별칭을 모읍니다. 검사·시술·부위 이름은 병이 아니고, 통증·폐렴처럼 표식이 있으면 병입니다. 설명은 영문 괄호를 빼고 한글 문장 둘까지 줄입니다.</dd>
+      <dd>함: 칸을 나누고, 같은 이름의 쉼표·세미콜론 별칭을 모읍니다. 검사·시술·부위 이름은 병이 아니고, 통증·폐렴처럼 표식이 있으면 병입니다. 설명은 영문 괄호를 빼고 한글 문장 둘까지 줄입니다. 문장 중간에서 자르지 않습니다. 갑각류·식물처럼 사람 질병이 아닌 생물 분류 문장은 빼며, 남는 설명이 없으면 그 항목은 보여 주지 않습니다.</dd>
       <dd>돌림: 이름, 설명, 병 여부, 짧은 설명.</dd>
       <dd>안 함: 질문을 받지 않고, 벡터 점수를 계산하지 않습니다.</dd>
       <dd>헷갈림: 이름 순서가 다른 <code>요통, 허리통증</code>과 <code>허리통증, 요통</code>은 같은 항목으로 칩니다. 흉부 촬영 문구는 설명에서 뺀 뒤 검색어가 들어 있는지 셉니다.</dd>

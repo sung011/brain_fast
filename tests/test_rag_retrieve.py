@@ -119,6 +119,44 @@ def test_short_explanation_drops_english_parentheses():
     assert "머리가 아프다" in text
 
 
+def test_short_explanation_keeps_a_long_sentence():
+    sentence = "여러 속으로 분류되는 약 800종이 기술되어 있으며 유병류와 무병류로 나뉜다."
+    assert entries.short_explanation(sentence) == sentence
+
+
+def test_barnacle_homonym_is_hidden_and_medical_chest_remains():
+    chunks = {
+        1: [
+            "kr: 흉부\nen: Thoracica\n"
+            "definition_kr: 해양 갑각류의 상목으로, 유생 상태에서는 자유롭게 헤엄치지만 성체는 영구적으로 고정된다. "
+            "여러 속으로 분류되는 약 800종이 기술되어 있으며, 따개비 목으로 구성된다.\n"
+            "definition: A superorder of marine CRUSTACEA. There are some 800 described species."
+        ],
+        2: [
+            "kr: 가슴; 흉부\nen: thorax\n"
+            "definition_kr: 목과 복부 사이의 체간 상부. 순환기와 호흡기의 주요 장기를 포함한다."
+        ],
+    }
+    found = retrieve.search("흉부", chunks=chunks)
+    names = [item["name_en"] for item in found["glossary"]]
+    assert "Thoracica" not in names
+    assert "thorax" in names
+    assert "갑각류" not in " ".join(item["explanation"] for item in found["glossary"])
+
+
+def test_vulgar_sentence_is_dropped_but_anatomy_sentence_stays():
+    record = entries.entry_record([
+        "kr: 유방; 가슴\nen: breast\n"
+        "definition_kr: 포유류의 몸에 있는 젖샘이다. "
+        "연인끼리 손으로 만지거나 입으로 빨아주기도 한다. "
+        "주로 유선과 지방으로 이루어진다."
+    ])
+    assert record is not None
+    assert "손으로 만지" not in record["explanation"]
+    assert "젖샘" in record["explanation"]
+    assert "유선" in record["explanation"]
+
+
 def test_region_name_is_not_a_disease():
     assert entries.is_disease("가슴") is False
     assert entries.is_disease("폐렴") is True
