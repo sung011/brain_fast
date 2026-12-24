@@ -248,3 +248,106 @@ def test_missing_index_raises(monkeypatch):
     with pytest.raises(store.RagIndexError):
         store.row_chunks()
     store.reset()
+
+
+def test_deleted_local_dir_loads_from_huggingface(tmp_path, monkeypatch):
+    """assets/data/faiss_02 폴더가 비어 있어도 Hugging Face 데이터셋에서 받아 검색한다."""
+    import pickle
+    import huggingface_hub
+
+    rag_config = import_module("class.rag.config")
+    store.reset()
+    monkeypatch.delenv("RAG_FAISS_DIR", raising=False)
+    monkeypatch.setattr(rag_config, "get_setting", lambda key, default="": {
+        "RAG_FAISS_DIR": "",
+        "RAG_HF_SUBFOLDER": "faiss_02",
+        "RAG_HF_REVISION": "",
+        "RAG_HF_TOKEN": "synthetic-read-token",
+    }.get(key, default))
+    monkeypatch.setattr(rag_config, "DEFAULT_FAISS_DIR", tmp_path / "deleted_faiss_02")
+    monkeypatch.setenv("RAG_HF_REPO", "kimsungil/medterm-faiss")
+
+    # 실제 langchain 객체 없이 _IndexUnpickler 가 읽을 수 있는 최소 pickle 바이트를 만든다.
+    import types
+
+    class FakeDoc:
+        pass
+
+    FakeDoc.__module__ = "langchain_core.documents.base"
+    FakeDoc.__name__ = "Document"
+    FakeDoc.__qualname__ = "Document"
+
+    class FakeStore:
+        pass
+
+    FakeStore.__module__ = "langchain_community.docstore.in_memory"
+    FakeStore.__name__ = "InMemoryDocstore"
+    FakeStore.__qualname__ = "InMemoryDocstore"
+
+    lc_base = types.ModuleType("langchain_core.documents.base")
+    lc_base.Document = FakeDoc
+    lc_store = types.ModuleType("langchain_community.docstore.in_memory")
+    lc_store.InMemoryDocstore = FakeStore
+    monkeypatch.setitem(sys.modules, "langchain_core", types.ModuleType("langchain_core"))
+    monkeypatch.setitem(sys.modules, "langchain_core.documents", types.ModuleType("langchain_core.documents"))
+    monkeypatch.setitem(sys.modules, "langchain_core.documents.base", lc_base)
+    monkeypatch.setitem(sys.modules, "langchain_community", types.ModuleType("langchain_community"))
+    monkeypatch.setitem(sys.modules, "langchain_community.docstore", types.ModuleType("langchain_community.docstore"))
+    monkeypatch.setitem(sys.modules, "langchain_community.docstore.in_memory", lc_store)
+
+    doc = FakeDoc()
+    doc.__dict__ = {
+        "__dict__": {
+            "page_content": "kr: 두통\nen: headache\ndefinition_kr: 머리 부위가 아픈 증상이다.",
+            "metadata": {"row": 7},
+        }
+    }
+    docstore = FakeStore()
+    docstore.__dict__ = {"_dict": {"doc-1": doc}}
+
+    hf_pkl = tmp_path / "hf_snapshot" / "faiss_02" / "index.pkl"
+    hf_pkl.parent.mkdir(parents=True)
+    hf_pkl.write_bytes(pickle.dumps((docstore, {0: "doc-1"})))
+
+    calls = []
+
+    def fake_download(*, repo_id, repo_type, filename, revision=None, token=None):
+        calls.append((repo_id, repo_type, filename, revision, token))
+        return str(hf_pkl)
+
+    monkeypatch.setattr(huggingface_hub, "try_to_load_from_cache", lambda **kwargs: None)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_download)
+
+    try:
+        found = retrieve.search("두통")
+        assert [row["name"] for row in found["glossary"]] == ["두통"]
+        assert calls == [
+            ("kimsungil/medterm-faiss", "dataset", "faiss_02/index.pkl", None, "synthetic-read-token")
+        ]
+    finally:
+        store.reset()
+
+
+def test_hf_download_error_never_exposes_token(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    rag_config = import_module("class.rag.config")
+    store.reset()
+    monkeypatch.delenv("RAG_FAISS_DIR", raising=False)
+    monkeypatch.setattr(rag_config, "has_custom_faiss_dir", lambda: False)
+    monkeypatch.setattr(rag_config, "DEFAULT_FAISS_DIR", tmp_path / "deleted_faiss_02")
+    monkeypatch.setenv("RAG_HF_REPO", "kimsungil/medterm-faiss")
+
+    secret = "hf_SyntheticSecretTokenValue9876543210"
+    monkeypatch.setattr(huggingface_hub, "try_to_load_from_cache", lambda **kwargs: None)
+
+    def fail(**kwargs):
+        raise RuntimeError(f"Bearer {secret} rejected")
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fail)
+    try:
+        with pytest.raises(store.RagIndexError) as exc_info:
+            store.row_chunks()
+        assert secret not in str(exc_info.value)
+    finally:
+        store.reset()

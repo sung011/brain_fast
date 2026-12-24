@@ -26,7 +26,7 @@
     <p><code>GET /glossary/search?q=</code>는 질문 문장에서 검색어를 뽑고, 로컬 FAISS 색인에 들어 있는 용어와 관련 병을 고릅니다. 응답의 <code>items</code> 칸 이름은 <code>GET /glossary</code>와 같습니다. 검색 결과는 학습용 보조이고 진단이 아닙니다.</p>
 
     <div class="note">
-      색인 폴더는 <code>RAG_FAISS_DIR</code>입니다. 비어 있으면 <code>assets/data/faiss_02</code>를 읽습니다. 배포 서버는 그 폴더가 없으면 Object Storage의 <code>private/rag/faiss_02</code>에서 <code>index.pkl</code>을 받은 뒤 서버를 열고, <code>index.faiss</code>는 이어서 받습니다. 용어 사전 검색은 <code>index.pkl</code>만 사용합니다. 임베딩 모델 이름은 <code>RAG_EMBED_MODEL</code>(기본 <code>qwen3-embedding:8b</code>)이고, 색인을 만들 때 쓴 이름과 같아야 합니다. Ollama 주소가 기본과 다르면 <code>RAG_OLLAMA_BASE_URL</code>만 넣습니다. 배포 서버의 그 주소는 같은 VPC 안의 Ollama(<code>http://ollama.brain-fast.local:11434</code>)입니다. 색인 파일은 저장소에 있는 폴더만 열고, 요청으로 받은 파일은 열지 않습니다. <code>GET /glossary/search</code>는 Ollama를 부르지 않습니다.
+      로컬 색인 폴더는 <code>RAG_FAISS_DIR</code>(기본 <code>assets/data/faiss_02</code>)입니다. 그 폴더의 파일을 지웠거나 비어 있으면 Hugging Face 데이터셋 저장소 <code>RAG_HF_REPO</code>(기본 <code>kimsungil/medterm-faiss</code>, 하위 폴더 <code>RAG_HF_SUBFOLDER=faiss_02</code>)에서 자동으로 내려받아 Hugging Face 캐시에 두고 읽습니다. 배포 서버(<code>docker/fetch_rag_index.py</code>)도 컨테이너가 켜질 때 같은 Hugging Face 저장소에서 <code>index.pkl</code>을 먼저 받고 <code>index.faiss</code>는 뒤에서 이어서 받으므로, 로컬 폴더나 Object Storage의 색인 파일을 삭제해도 그대로 동작합니다. 용어 사전 검색은 <code>index.pkl</code>만 사용합니다. 임베딩 모델 이름은 <code>RAG_EMBED_MODEL</code>(기본 <code>qwen3-embedding:8b</code>)이고, 색인을 만들 때 쓴 이름과 같아야 합니다. Ollama 주소가 기본과 다르면 <code>RAG_OLLAMA_BASE_URL</code>만 넣습니다. 배포 서버의 그 주소는 같은 VPC 안의 Ollama(<code>http://ollama.brain-fast.local:11434</code>)입니다. 색인 파일은 서버가 관리하는 폴더·캐시만 열고, 요청으로 받은 파일은 열지 않습니다. <code>GET /glossary/search</code>는 Ollama를 부르지 않습니다.
     </div>
 
     <h2>부르는 법</h2>
@@ -64,12 +64,12 @@
       <dd>헷갈림: 폴더 이름이 <code>class</code>라서 <code>importlib.import_module("class.rag")</code>로 부릅니다.</dd>
 
       <dt><code>class/rag/config.py</code></dt>
-      <dd>한 줄: 색인 폴더와 임베딩 모델 이름을 읽습니다.</dd>
-      <dd>받음: 환경 변수 또는 프로젝트 <code>.env</code>의 <code>RAG_FAISS_DIR</code>, <code>RAG_EMBED_MODEL</code>, <code>RAG_OLLAMA_BASE_URL</code>.</dd>
-      <dd>함: 상대 경로는 프로젝트 루트 기준으로 바꿉니다. 값이 없으면 <code>assets/data/faiss_02</code>와 <code>qwen3-embedding:8b</code>를 씁니다.</dd>
-      <dd>돌림: 폴더 경로와 모델 이름.</dd>
-      <dd>안 함: 색인을 열지 않습니다. DB 비밀번호나 토큰을 읽지 않습니다.</dd>
-      <dd>헷갈림: 루트 <code>config.py</code>의 DB·NAS 설정과 섞지 않습니다. <code>GLOSSARY_CSV_PATH</code>는 채점 해설용 CSV이고 이 색인이 아닙니다.</dd>
+      <dd>한 줄: 색인 폴더, Hugging Face 데이터셋 저장소, 임베딩 모델 이름을 읽습니다.</dd>
+      <dd>받음: 환경 변수 또는 프로젝트 <code>.env</code>의 <code>RAG_FAISS_DIR</code>, <code>RAG_HF_REPO</code>, <code>RAG_HF_SUBFOLDER</code>, <code>RAG_HF_REVISION</code>, <code>RAG_HF_TOKEN</code>, <code>RAG_EMBED_MODEL</code>, <code>RAG_OLLAMA_BASE_URL</code>.</dd>
+      <dd>함: 상대 경로는 프로젝트 루트 기준으로 바꿉니다. 값이 없으면 로컬 폴더 <code>assets/data/faiss_02</code>, 저장소 <code>kimsungil/medterm-faiss</code>(<code>faiss_02</code>), 모델 <code>qwen3-embedding:8b</code>를 씁니다. 토큰은 <code>RAG_HF_TOKEN</code>이 있으면 먼저 쓰고 없으면 공용 <code>HF_TOKEN</code>을 읽습니다.</dd>
+      <dd>돌림: 폴더 경로, Hugging Face 저장소·하위 폴더·리비전·토큰, 모델 이름.</dd>
+      <dd>안 함: 색인을 직접 열지 않습니다. 토큰 값을 로그나 응답에 넣지 않습니다.</dd>
+      <dd>헷갈림: 루트 <code>config.py</code>의 DB·NAS 설정과 섞지 않습니다. <code>RAG_FAISS_DIR</code>를 직접 지정했을 때는 그 폴더만 보고, 비워 두었을 때만 로컬 폴더가 없을 경우 Hugging Face에서 받습니다. <code>GLOSSARY_CSV_PATH</code>는 채점 해설용 CSV이고 이 색인이 아닙니다.</dd>
 
       <dt><code>class/rag/constants.py</code></dt>
       <dd>한 줄: 빼 둘 말, 조사, 동의어, 병명 표식을 적어 둡니다.</dd>
@@ -96,12 +96,20 @@
       <dd>헷갈림: 이름 순서가 다른 <code>요통, 허리통증</code>과 <code>허리통증, 요통</code>은 같은 항목으로 칩니다. 흉부 촬영 문구는 설명에서 뺀 뒤 검색어가 들어 있는지 셉니다.</dd>
 
       <dt><code>class/rag/store.py</code></dt>
-      <dd>한 줄: 로컬 FAISS 색인을 한 번 읽어 행 번호별 조각으로 묶습니다.</dd>
-      <dd>받음: <code>config.faiss_dir()</code>의 <code>index.faiss</code>, <code>index.pkl</code>.</dd>
-      <dd>함: 질문 검색은 <code>index.pkl</code>의 용어 글만 읽습니다. 같은 행 조각은 색인에 들어 있는 순서대로 이어 붙입니다. 벡터 점수 검색만 <code>index.faiss</code>와 임베딩 라이브러리를 엽니다.</dd>
-      <dd>돌림: 행 번호 → 조각 글 목록. 폴더가 없으면 <code>RagIndexError</code>.</dd>
-      <dd>안 함: 색인을 수정하지 않습니다. 질문 해석과 병명 판별을 하지 않습니다. 서버 시작 때 미리 열지 않습니다. 질문 검색에서 Ollama를 부르지 않습니다.</dd>
-      <dd>헷갈림: <code>GET /glossary/search</code>는 벡터 파일이 아니라 용어 글을 봅니다. 노트북에서 문장으로 찍히던 결과와 같은 검색입니다.</dd>
+      <dd>한 줄: 로컬 폴더나 Hugging Face 캐시의 색인을 한 번 읽어 행 번호별 조각으로 묶습니다.</dd>
+      <dd>받음: <code>config.faiss_dir()</code>의 <code>index.pkl</code>·<code>index.faiss</code> 또는 <code>RAG_HF_REPO</code> 데이터셋의 <code>faiss_02/index.pkl</code>·<code>faiss_02/index.faiss</code>.</dd>
+      <dd>함: 로컬 <code>assets/data/faiss_02</code>에 파일이 있으면 먼저 쓰고, 삭제했거나 비어 있으면 Hugging Face 캐시(<code>try_to_load_from_cache</code>)를 본 뒤 없을 때만 <code>hf_hub_download</code>로 내려받습니다. 질문 검색은 <code>index.pkl</code>의 용어 글만 읽고, 벡터 점수 검색만 <code>index.faiss</code>와 임베딩 라이브러리를 엽니다.</dd>
+      <dd>돌림: 행 번호 → 조각 글 목록. 색인을 열거나 받지 못하면 토큰 문자열을 제외한 안내 문구로 <code>RagIndexError</code>를 냅니다.</dd>
+      <dd>안 함: 색인을 수정하지 않습니다. 질문 해석과 병명 판별을 하지 않습니다. 질문 검색에서 1.7GB <code>index.faiss</code>나 Ollama를 부르지 않습니다.</dd>
+      <dd>헷갈림: <code>GET /glossary/search</code>는 벡터 파일이 아니라 용어 글(<code>index.pkl</code>)을 봅니다. 로컬 <code>assets/data/faiss_02</code>를 지워도 Hugging Face 연결이 있으면 그대로 검색됩니다.</dd>
+
+      <dt><code>docker/fetch_rag_index.py</code></dt>
+      <dd>한 줄: 컨테이너가 켜질 때 로컬 폴더와 Hugging Face 캐시에 없는 색인 파일만 미리 받아 둡니다.</dd>
+      <dd>받음: 명령줄 파일 이름(<code>index.pkl</code>, <code>index.faiss</code>)과 <code>class/rag/config.py</code>의 Hugging Face 설정.</dd>
+      <dd>함: 이미 로컬 폴더나 Hugging Face 캐시에 있으면 건너뛰고, 없는 파일만 <code>hf_hub_download</code>(<code>repo_type="dataset"</code>)로 받아 캐시에 채웁니다.</dd>
+      <dd>돌림: 종료 코드 0과 받은 파일 이름 안내. 실패해도 예외 종류만 찍고 웹 서버 시작은 막지 않습니다.</dd>
+      <dd>안 함: Object Storage를 조회하지 않습니다. 토큰이나 계정 값을 콘솔에 출력하지 않습니다.</dd>
+      <dd>헷갈림: 컨테이너 밖에서 <code>uvicorn main:app</code>만 바로 실행해 이 스크립트를 거치지 않아도, 첫 검색 요청 때 <code>class/rag/store.py</code>가 같은 Hugging Face 저장소에서 받습니다.</dd>
 
       <dt><code>class/rag/retrieve.py</code></dt>
       <dd>한 줄: 검색어가 더 많이 들어 있고, 이름 자체가 질문으로 시작하는 항목부터 정렬합니다.</dd>
